@@ -1,0 +1,12 @@
+{
+  "id": "dcl_air_sea",
+  "name": "DCL · Air & Sea",
+  "short_name": "DCL",
+  "version": "1.0.0",
+  "author": "DCL contributors",
+  "description": "Reusable naval and air components · 海空组件、状态与可选游戏规则",
+  "entry": "main.gd",
+  "priority": 42,
+  "depends": [],
+  "battle_process": "works"
+}

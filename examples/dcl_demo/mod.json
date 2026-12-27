@@ -1,0 +1,12 @@
+{
+  "id": "dcl_demo",
+  "name": "DCL · Air & Sea Example",
+  "version": "1.0.0",
+  "author": "DCL contributors",
+  "entry": "main.gd",
+  "depends": [
+    "dcl_air_sea"
+  ],
+  "priority": 90,
+  "battle_process": "works"
+}
