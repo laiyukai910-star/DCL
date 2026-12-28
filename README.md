@@ -1,12 +1,55 @@
-# DCL 1.0 · Air & Sea
+# DCL · Defilade Common Library
 
-为 Godot 4 项目和 Defilade 下游模组提供海空实体组件。内置 16 种海上变体、16 种空中变体，可复用状态迁移、资源插槽、可见性绑定和存档校验。每个实例独立持有状态。开发者决定何时推进游戏时间、怎样显示模型和处理动作结果。
+[![Godot](https://img.shields.io/badge/Godot-4.7.1-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org/)
+[![GDScript](https://img.shields.io/badge/GDScript-standalone-147D72)](mods/dcl_air_sea/runtime.gd)
+[![DefiladeSE](https://img.shields.io/badge/DefiladeSE-API_v4_optional-6855A3)](mods/dcl_air_sea/main.gd)
+[![LGPL](https://img.shields.io/badge/license-LGPL--3.0--only-426584)](LICENSE)
 
-**Standalone Godot library with an optional DefiladeSE adapter.** Copy `mods/dcl_air_sea` into your Godot project and call `runtime.open` from a node in the scene tree. No SE installation, DCL Core package or game assets are required for the standalone path.
+**Air & Sea** 是给 Godot 4 项目和 Defilade 模组作者用的海空实体基础库。用同一套接口管理渡轮的离港、直升机的悬停和水陆两栖机的起降。你提供模型、输入和游戏时间，DCL 负责检查状态切换、同步显示并保存每个实例的进度。
 
-## 在 Godot 项目中使用
+[**下载 DCL.zip**](https://github.com/laiyukai910-star/DCL/releases/latest/download/DCL.zip)　·　[发行说明与校验值](https://github.com/laiyukai910-star/DCL/releases/latest)　·　[变体目录](docs/catalog.md)　·　[接口指南](docs/reference.md)　·　[English](README.en.md)
 
-把 `mods/dcl_air_sea` 放到项目同名路径。把下面的脚本挂到场景中的节点。多个模组可以共用一个 runtime，每个所有者节点用自己的标识打开会话。
+## 先选接入方式
+
+| 你的项目 | 需要什么 | 从哪里开始 |
+| --- | --- | --- |
+| 独立 Godot 项目 | 将 `mods/dcl_air_sea` 复制到项目同名路径 | [运行渡轮示例](#让渡轮离港再读档) |
+| Defilade 下游模组 | 基础包和支持 API v4 的 DefiladeSE | [声明依赖并取得会话](#在-defilade-中接入) |
+| 想先验证安装 | 游戏内可选示例，或带测试的源码仓库 | [检查安装](#检查安装) |
+
+**只安装基础包时，游戏里不会多出菜单或单位。** 它提供下游模组可以调用的脚本。独立 Godot 路径无需游戏、DefiladeSE 或完整版 DCL Core。
+
+## 一套接口能复用什么
+
+| 开发场景 | DCL 提供的能力 |
+| --- | --- |
+| 为多种载具编写同一套交互 | 内置 [16 种海上和 16 种空中变体](docs/catalog.md)。用 `next_phases()` 查询此刻可用的动作，再决定界面显示哪些选项。 |
+| 给已有变体加一盏信号灯 | 继承基础变体，增加命名插槽。让已有的 `Node3D` 按阶段和插槽占用情况显示。 |
+| 同一模板创建多份实例 | 每个实例单独保存阶段、插槽、数值和计时器。所有者退出场景时自动清理。 |
+| 显示操作预览或保存进度 | 预览规则结果不会修改实例。快照可转 JSON，恢复前先校验，不匹配时保留现状。 |
+| 控制模拟复杂度 | 四项规则默认关闭，可按需组合。由宿主推进逻辑步，支持三档难度。[规则与参数范围](docs/reference.md#可选游戏规则) |
+
+```mermaid
+flowchart LR
+    G["Godot 场景"] --> R["共享运行时<br/>runtime.gd"]
+    M["Defilade 模组"] --> A["可选适配器<br/>DefiladeSE API v4"]
+    A --> R
+    R --> S["按所有者隔离的会话"]
+    S --> N["海上实例 · naval"]
+    S --> P["空中实例 · air"]
+    N --> V["状态事件 · 资源绑定 · 快照"]
+    P --> V
+    classDef host fill:#123457,stroke:#5794cb,color:#ecf7ff
+    classDef core fill:#103f3c,stroke:#51b6a4,color:#e6fff6
+    classDef adapter fill:#392c54,stroke:#a88ce5,color:#faf5ff
+    class G,M host
+    class R,S,N,P,V core
+    class A adapter
+```
+
+## 让渡轮离港再读档
+
+在 Godot 中新建一个场景，把以下脚本挂到根节点并运行。默认停靠的渡轮要先进入 `moored`，才能切换到 `sailing`。运行后控制台依次打印 **`sailing`** 和 **`docked`**。
 
 ~~~gdscript
 extends Node
@@ -14,33 +57,29 @@ extends Node
 func _ready():
     var runtime = load("res://mods/dcl_air_sea/runtime.gd").new()
     add_child(runtime)
-    runtime.platform_changed.connect(func(data): print(data))
-    var kit = runtime.open(self, "my_pack")
-    var config = {
-        "variant": "coast_demo", "base_variant": "helicopter",
-        "extra_slots": "beacon", "phase": "hover",
-        "damage": true, "defense": true, "max_guard": 5
-    }
-    var issue = kit.validate("air", config)
-    if issue != "":
-        push_error(issue)
+    var kit = runtime.open(self, "harbor")
+    if kit == null:
+        push_error("Cannot open harbor session")
         return
-    var part = kit.mount("sky", self, "air", config)
-    if part == null:
+    var boat = kit.mount("shuttle", self, "naval", {"variant": "ferry"})
+    if boat == null:
+        push_error("Cannot mount shuttle")
         return
-    part.assign("beacon", "my_pack/light")
-    var before = part.snapshot()
-    print(part.command("hit", 12, true))  # 预览，状态保持不变
-    part.command("hit", 12)             # 扣除 5 护盾、7 生命
-    print(part.snapshot().systems.values.hp)  # 93
-    part.restore(before)
+
+    var saved = boat.snapshot()
+    if boat.transition("moored") and boat.transition("sailing"):
+        print(boat.snapshot().phase)
+    if boat.restore(saved):
+        print(boat.snapshot().phase)
 ~~~
 
-## 在 Defilade 中使用
+想让不同载具共用这段逻辑，可以从 `kit.variants("naval")` 读取目录，用 `kit.validate(family, config)` 在挂载前取得具体错误。参见[如何扩展变体并绑定自己的模型](docs/reference.md#扩展变体与显示绑定)。
 
-1. 游戏发行版需要加载入口。已验证的路径使用 DefiladeSE API v4。下载发行页的 `DCL.zip`，把其中的 `mods/dcl_air_sea` 复制到游戏的 `mods` 目录。保留目录名。基础包默认不创建单位或菜单。
-2. 下游模组在 `mod.json` 的 `depends` 数组中加入 `"dcl_air_sea"`。在 `_mod_init(api)` 中调用下方接口。若已安装完整版 DCL Core，适配器还可注册 `dcl_air_sea/naval`、`dcl_air_sea/air` 组件和 `variants` 查询服务。
-3. 如需验证，把 [示例](examples/dcl_demo) 目录复制到游戏的 `mods/dcl_demo`。启动后查看日志中的 `DCL demo PASS`，验证完可移除示例。示例只演算状态，未绑定游戏模型。
+## 在 Defilade 中接入
+
+1. 解压 [DCL.zip](https://github.com/laiyukai910-star/DCL/releases/latest/download/DCL.zip)，确认游戏目录下存在 `mods/dcl_air_sea/mod.json`。保留目录名，避免多套一层 `mods`。
+2. 在下游模组的 `mod.json` 中，将 `"dcl_air_sea"` 加进现有的 `depends` 数组。[示例清单](examples/dcl_demo/mod.json)
+3. 在下游模组入口请求会话。这里的 `self` 是进入场景树的模组节点。
 
 ~~~gdscript
 extends Node
@@ -55,30 +94,21 @@ func _mod_init(api):
             print(boat.next_phases())
 ~~~
 
-## 可选游戏规则
+[游戏适配器](mods/dcl_air_sea/main.gd) 会将变更转发为 `dcl.air_sea.changed` 事件。若同时安装完整版 DCL Core，还可注册海空组件与 `variants` 查询服务。
 
-四个布尔选项默认均为 false。挂载时声明需要的能力，之后用 `part.set_enabled("damage", false)` 暂停，用 true 恢复。未声明的能力需要重新挂载。暂停保留数值并冻结对应计时器。
+## 检查安装
 
-| 选项 | 可用操作 | 默认值与整数范围 |
-| --- | --- | --- |
-| attack | attack 返回抽象动作点数，交给下游处理 | points 10（1–1000000），cooldown 2（1–10000） |
-| ammo | spend 消耗库存，refill 补充。与 attack 同开时每次动作消耗 1 | capacity 8，refill_ticks 4（均为 1–10000） |
-| defense | hit 优先消耗护盾，guard 恢复护盾 | max_guard 25（1–1000000） |
-| damage | hit 扣除生命，heal 恢复生命。生命归零会暂停动作和消耗 | max_hp 100（1–1000000） |
-
-- `difficulty` 选 `simple` 时无动作冷却，库存耗尽立即补满。默认 `standard` 有冷却，耗尽后自动开始补充。选 `advanced` 时须手动请求补充。
-- `part.command(action, amount, preview)` 返回含 `ok` 的字典。数量默认为 1，范围 1–1000000。失败时读 `reason`。预览不会写入或发事件。由宿主调用 `command("tick", n)` 推进 n 个逻辑步。
-- `kit.variants("naval")` 和 `kit.variants("air")` 返回变体目录副本。[变体定义](mods/dcl_air_sea/platform_catalog.gd) 包含阶段和插槽。用 `next_phases()`、`transition(phase)` 切换阶段，用 `assign(slot, asset)`、`release(slot)` 管理资源标识。使用 `bind_visual(node, phases, slot)` 时将自己的 Node3D 放在 `part.get_parent()` 下。
-- `snapshot()` 可转 JSON。使用相同变体和规则挂载后调用 `restore(data)`。校验失败保留当前状态。场景对象与模型不写入快照。
-- 监听实例的 `changed(action)` 或运行时的 `platform_changed(data)`。游戏适配器转发到 `dcl.air_sea.changed`。需要在通知后修改同一实例时使用延迟调用。
-- 同一会话内 ID 唯一。用 `kit.unmount(id)` 移除单个实体，或用 `kit.close()` 关闭会话。所有者退出场景树时自动清理。
-
-## 测试与许可
-
-在源码仓库根目录运行以下命令。测试使用 Godot 4.7.1，覆盖所有变体、三档难度与 16 种开关组合、预览、存档和卸载。无需游戏。
+- **游戏内**　可选地把 `examples/dcl_demo` 复制成 `mods/dcl_demo`。日志应先出现 `DCL Air & Sea ready`，再出现 `DCL demo PASS`。示例只验证状态，验证后可以移除。
+- **源码仓库**　在仓库根目录运行下面的命令。测试覆盖 32 种变体、三档难度、16 种开关组合、状态隔离、预览、存档与卸载。测试环境为 Godot 4.7.1。
 
 ~~~sh
 godot --headless --path . --script res://tests/run.gd
 ~~~
 
-本仓库的代码及示例采用 [GNU AGPL-3.0-only](LICENSE)。游戏、DefiladeSE 和模型资源均需另行获取。
+[查看测试源码](tests/run.gd)　·　[排查会话、挂载和读档问题](docs/reference.md#常见问题)
+
+## 许可与范围
+
+当前公开的海空基础包、示例和测试使用 [GNU LGPL-3.0-only](LICENSE)，随附其引用的 [GNU GPL v3 正文](LICENSES/GPL-3.0.txt)。[原始 1.0 发行包](https://github.com/laiyukai910-star/DCL/releases/tag/1.0) 保留发布时的 AGPL 许可。需要 LGPL 版请使用上方下载链接。
+
+本仓库只包含 Air & Sea 及其独立运行所需的脚本、示例、文档和测试。游戏本体、DefiladeSE、完整版 DCL Core 和模型资源均未打包。

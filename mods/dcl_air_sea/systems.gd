@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-3.0-only
 extends RefCounted
 
 # Deterministic game points. No world queries, input hooks or global clock.

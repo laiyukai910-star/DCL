@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-3.0-only
 extends RefCounted
 
 # Each path adds reversible edges. Shared nodes join paths for hybrid types.

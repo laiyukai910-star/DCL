@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-3.0-only
 extends Node
 
 # Instance state belongs to this assembly. Slots hold downstream asset identifiers,

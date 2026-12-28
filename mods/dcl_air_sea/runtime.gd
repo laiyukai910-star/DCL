@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-3.0-only
 extends Node
 
 # Independent Godot runtime. No loader singleton or game objects required.
